@@ -82,6 +82,27 @@
       reply({ ok: true });
       return true;
     }
+    if (m?.type === "command" && m.command === "search") {
+      const query = String(m.value || "").trim();
+      if (!query || query.length > 200) {
+        reply({ type: "ack", requestId: m.requestId, ok: false, error: "invalid_query" });
+        return;
+      }
+      sessionStorage.setItem("myhug-search", JSON.stringify({ requestId: m.requestId, query, at: Date.now() }));
+      location.assign("/search?q=" + encodeURIComponent(query));
+      return true;
+    }
+    if (m?.type === "command" && m.command === "playResult") {
+      try {
+        const url = new URL(m.value);
+        if (url.origin !== location.origin || url.pathname !== "/watch" || !url.searchParams.get("v")) throw Error("invalid_track");
+        reply({ type: "ack", requestId: m.requestId, ok: true });
+        location.assign(url.href);
+      } catch {
+        reply({ type: "ack", requestId: m.requestId, ok: false, error: "invalid_track" });
+      }
+      return true;
+    }
     if (m?.type === "command") {
       let ok = false, error;
       try {
@@ -94,4 +115,28 @@
       return true;
     }
   });
+  var pendingSearch = sessionStorage.getItem("myhug-search");
+  if (pendingSearch) {
+    sessionStorage.removeItem("myhug-search");
+    try {
+      const task = JSON.parse(pendingSearch);
+      if (Date.now() - task.at < 2e4) {
+        let attempts = 0;
+        const timer = setInterval(() => {
+          const rows = Array.from(document.querySelectorAll("ytmusic-search-page ytmusic-responsive-list-item-renderer"));
+          const results = rows.map((row) => {
+            const link = row.querySelector('a[href*="watch?v="]');
+            const title = row.querySelector(".title")?.textContent?.trim() || link?.textContent?.trim();
+            return link && title ? { title, artist: row.querySelector(".secondary-flex-columns")?.textContent?.trim() || "", url: link.href, artwork: row.querySelector("img")?.src || "" } : null;
+          }).filter(Boolean);
+          if (results.length || ++attempts >= 20) {
+            clearInterval(timer);
+            chrome.runtime.sendMessage({ type: "ack", requestId: task.requestId, ok: results.length > 0, results: results.slice(0, 30), error: results.length ? void 0 : "Kh\xF4ng t\xECm th\u1EA5y b\xE0i h\xE1t ho\u1EB7c giao di\u1EC7n YouTube Music ch\u01B0a t\u1EA3i xong" }).catch(() => {
+            });
+          }
+        }, 500);
+      }
+    } catch {
+    }
+  }
 })();

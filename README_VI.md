@@ -24,7 +24,7 @@ Server dùng HTTP và WebSocket không mã hóa trên LAN. Chỉ chạy trên m�
 - Đã triển khai ghép nối PIN có hạn, token phiên ngẫu nhiên, giới hạn thử PIN, xác thực lệnh và kiểm tra Host/Origin.
 - Extension dùng quyền alarms để tự thử kết nối lại và host YouTube Music cùng loopback. Không đọc cookie hoặc thông tin đăng nhập.
 - Điều khiển play/pause, previous/next, seek, volume và mute qua media element hoặc nút giao diện.
-- Search, queue, shuffle, repeat và like chưa được triển khai. Giao diện không hiển thị nút giả cho các chức năng này.
+- Có tìm kiếm qua trang kết quả YouTube Music trên PC và chọn bài để phát. Tìm kiếm chuyển trang YTM trên PC. Chức năng này cần xác nhận trên phiên YTM thực tế sau khi reload extension. Queue, shuffle, repeat và like chưa được triển khai.
 - Chưa xác minh selector trên phiên YouTube Music thực tế hoặc kiểm thử trên điện thoại thật. YTM có thể thay đổi DOM, nên cần kiểm tra sau khi extension được nạp.
 - Automated tests hiện bao phủ allowlist lệnh và validation cơ bản. Không có test tích hợp browser/YouTube Music.
 
@@ -34,4 +34,5 @@ Server dùng HTTP và WebSocket không mã hóa trên LAN. Chỉ chạy trên m�
 - Không thấy bài hát: phát một bài trong tab YTM và xác nhận extension được phép chạy trên `music.youtube.com`.
 - Điện thoại không mở được địa chỉ LAN: xác nhận hai thiết bị cùng Wi-Fi và Windows Firewall cho phép Node.js trên mạng Private. Không tắt Firewall.
 - PIN hết hạn: tải lại dashboard để lấy PIN mới.
+
 

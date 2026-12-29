@@ -149,7 +149,7 @@ wss.on('connection', (ws, req) => { const loop = isLoopback(req.socket.remoteAdd
         if (old)
             clearTimeout(old.timer);
         const timer = setTimeout(() => { pending.delete(requestId); if (ws.readyState === WebSocket.OPEN)
-            ws.send(JSON.stringify({ type: 'error', error: 'command_timeout', requestId })); }, 5000);
+            ws.send(JSON.stringify({ type: 'error', error: 'command_timeout', requestId })); }, 15000);
         pending.set(requestId, { phone: ws, timer });
         ext.send(JSON.stringify({ type: 'command', command: m.command, value: m.value, requestId }));
     }
