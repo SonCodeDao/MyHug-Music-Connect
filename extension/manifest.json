@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "MyHug Music Connect",
+  "version": "1.0.0",
+  "description": "Điều khiển YouTube Music trên máy tính từ thiết bị trong mạng nội bộ.",
+  "permissions": [
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://music.youtube.com/*",
+    "http://127.0.0.1:47831/*",
+    "http://localhost:47831/*"
+  ],
+  "background": {
+    "service_worker": "dist/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://music.youtube.com/*"
+      ],
+      "js": [
+        "dist/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "MyHug Music Connect"
+  }
+}
