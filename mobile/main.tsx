@@ -5,17 +5,16 @@ import './style.css';
 
 type Track = { title: string; artist: string; album: string; artwork: string };
 type State = {
-  extensionConnected: boolean; playerConnected: boolean; track?: Track | null;
-  playing: boolean; currentTime: number; duration: number; volume: number; muted: boolean; computer?: string;
+  desktopConnected: boolean; playerConnected: boolean; track?: Track | null;
+  playing: boolean; currentTime: number; duration: number; volume: number; muted: boolean;
+  shuffle?: boolean; repeat?: 'off' | 'all' | 'one'; liked?: boolean; computer?: string;
 };
 type SearchResult = { title: string; artist: string; artwork: string; url: string }; type RemoteItem={title:string;artist?:string;artwork:string;url:string};
 
 const ERRORS: Record<string, string> = {
-  extension_offline: 'Extension trên máy tính chưa kết nối.',
+  desktop_offline: 'App desktop chưa kết nối với YTM.',
   command_timeout: 'Máy tính không phản hồi lệnh. Thử lại sau giây lát.',
-  youtube_music_tab_not_found: 'Không tìm thấy tab YouTube Music đang mở trên máy tính.',
-  reload_youtube_music: 'Hãy tải lại tab YouTube Music trên máy tính.',
-  no_response_from_tab: 'Tab YouTube Music không phản hồi. Hãy tải lại tab.',
+  youtube_music_tab_not_found: 'Không tìm thấy cửa sổ YouTube Music do MyHug mở.',
   invalid_track: 'Liên kết bài hát không hợp lệ.',
   invalid_query: 'Từ khóa tìm kiếm không hợp lệ.',
   player_not_ready: 'Trình phát YouTube Music chưa sẵn sàng.',
@@ -23,6 +22,15 @@ const ERRORS: Record<string, string> = {
   unsupported_command: 'Lệnh này chưa được hỗ trợ.',
   invalid_command: 'Lệnh không hợp lệ.',
   invalid_value: 'Giá trị không hợp lệ.',
+  queue_confirmation_missing: 'YTM chưa xác nhận bài đã được thêm vào hàng đợi. Kiểm tra đăng nhập hoặc queue trên máy tính.',
+  queue_empty_or_unavailable: 'Queue YTM đang trống hoặc chưa sẵn sàng.',
+  playlists_unavailable: 'Không đọc được playlist. Đăng nhập YTM trên máy tính rồi thử lại.',
+  search_control_not_found: 'Không mở được ô tìm kiếm YTM trên máy tính.',
+  search_no_results: 'YTM không trả kết quả cho từ khóa này.',
+  shuffle_control_not_found: 'Không tìm thấy nút trộn bài trong YouTube Music.',
+  repeat_control_not_found: 'Không tìm thấy nút lặp lại trong YouTube Music.',
+  like_control_not_found: 'Không tìm thấy nút thích bài hát trong YouTube Music.',
+  playlist_play_control_not_found: 'Đã mở playlist nhưng không tìm thấy nút phát trong YouTube Music.',
 };
 const errorText = (code?: string, fallback = 'Không thực hiện được lệnh.') => (code && ERRORS[code]) || fallback;
 
@@ -170,12 +178,12 @@ function App() {
     </main>
   );
 
-  const ext = ws && !!s?.extensionConnected;
-  const player = ext && !!s?.playerConnected;
+  const hostConnected = ws && !!s?.desktopConnected;
+  const player = hostConnected && !!s?.playerConnected;
   const live = player && !!s?.track;
   const status = !ws ? { tone: 'off', text: 'Mất kết nối máy tính' }
-    : !ext ? { tone: 'wait', text: 'Chưa thấy extension' }
-    : !player ? { tone: 'wait', text: 'Chưa mở YouTube Music' }
+    : !hostConnected ? { tone: 'wait', text: 'App desktop chưa kết nối YTM' }
+    : !player ? { tone: 'wait', text: 'Đang mở YouTube Music' }
     : !live ? { tone: 'on', text: 'Trình phát sẵn sàng' }
     : { tone: 'on', text: s?.playing ? 'Đang phát' : 'Đã kết nối' };
 
@@ -213,7 +221,7 @@ function App() {
         </div>
         <div className="meta">
           <h1>{live ? s?.track?.title : player ? 'Chưa phát nhạc' : 'Chưa kết nối trình phát'}</h1>
-          <p>{live ? (s?.track?.album ? `${s.track.artist} • ${s.track.album}` : s?.track?.artist) : player ? 'Phát một bài trên YouTube Music ở máy tính để bắt đầu.' : 'Mở music.youtube.com trong Chrome hoặc Edge trên máy tính.'}</p>
+          <p>{live ? (s?.track?.album ? `${s.track.artist} • ${s.track.album}` : s?.track?.artist) : player ? 'Phát một bài trong cửa sổ YTM do MyHug mở.' : 'Mở MyHug trên máy tính để khởi động YouTube Music.'}</p>
         </div>
 
         <div className={`timeline ${live ? '' : 'disabled'}`}>
@@ -235,6 +243,12 @@ function App() {
           <button onClick={() => command('next')} disabled={!live} aria-label="Bài tiếp"><Icon name="next" /></button>
         </div>
 
+        <div className="extras" aria-label="Tùy chọn phát">
+          <button className={s?.shuffle ? 'active' : ''} onClick={() => command('shuffle')} disabled={!player} aria-pressed={!!s?.shuffle}>⇄ Trộn bài</button>
+          <button className={s?.repeat && s.repeat !== 'off' ? 'active' : ''} onClick={() => command('repeat')} disabled={!player} aria-pressed={!!(s?.repeat && s.repeat !== 'off')}>↻ {s?.repeat === 'one' ? 'Lặp bài' : s?.repeat === 'all' ? 'Lặp danh sách' : 'Lặp lại'}</button>
+          <button className={s?.liked ? 'active' : ''} onClick={() => command('like')} disabled={!player} aria-pressed={!!s?.liked}>{s?.liked ? '♥ Đã thích' : '♡ Thích'}</button>
+        </div>
+
         <div className="volume-label"><span>Âm lượng</span><span>{Math.round(volume)}%</span></div>
         <div className="volume">
           <button onClick={() => command('mute')} disabled={!player} aria-label={s?.muted ? 'Bật tiếng' : 'Tắt tiếng'}><Icon name={s?.muted ? 'mute' : 'vol'} /></button>
@@ -250,21 +264,24 @@ function App() {
         </div>
       </article>
 
-      <section className="search-section"><div className="remote-actions"><button onClick={()=>requestRemote('queue')} disabled={!ext||remoteBusy==='queue'}>{remoteBusy==='queue'?'Đang đọc…':'Hàng đợi YTM'}</button><button onClick={()=>requestRemote('playlists')} disabled={!ext||remoteBusy==='playlists'}>{remoteBusy==='playlists'?'Đang đọc…':'Playlist của tôi'}</button></div>{queue.length>0&&<><h2>Hàng đợi hiện tại</h2><div className="results">{queue.map((r,i)=><button className="search-result" style={{animationDelay:`${Math.min(i,10)*25}ms`}} key={r.url} onClick={()=>command('playQueueItem',r.url)}>{r.artwork&&<img src={r.artwork} alt=""/>}<span><b>{r.title}</b><small>{r.artist}</small></span><span className="go"><Icon name="play"/></span></button>)}</div></>}{playlists.length>0&&<><h2>Playlist YouTube Music</h2><div className="results">{playlists.map((r,i)=><button className="search-result" style={{animationDelay:`${Math.min(i,10)*25}ms`}} key={r.url} onClick={()=>command('playPlaylist',r.url)}>{r.artwork&&<img src={r.artwork} alt=""/>}<span><b>{r.title}</b><small>Phát trên YouTube Music</small></span><span className="go"><Icon name="play"/></span></button>)}</div></>}
+      <section className="search-section"><div className="remote-actions"><button onClick={()=>requestRemote('queue')} disabled={!hostConnected||remoteBusy==='queue'}>{remoteBusy==='queue'?'Đang đọc…':'Hàng đợi YTM'}</button><button onClick={()=>requestRemote('playlists')} disabled={!hostConnected||remoteBusy==='playlists'}>{remoteBusy==='playlists'?'Đang đọc…':'Playlist của tôi'}</button></div>{queue.length>0&&<><h2>Hàng đợi hiện tại</h2><div className="results">{queue.map((r,i)=><button className="search-result" style={{animationDelay:`${Math.min(i,10)*25}ms`}} key={r.url} onClick={()=>command('playQueueItem',r.url)}>{r.artwork&&<img src={r.artwork} alt=""/>}<span><b>{r.title}</b><small>{r.artist}</small></span><span className="go"><Icon name="play"/></span></button>)}</div></>}{playlists.length>0&&<><h2>Playlist YouTube Music</h2><div className="results">{playlists.map((r,i)=><button className="search-result" style={{animationDelay:`${Math.min(i,10)*25}ms`}} key={r.url} onClick={()=>command('playPlaylist',r.url)}>{r.artwork&&<img src={r.artwork} alt=""/>}<span><b>{r.title}</b><small>Phát trên YouTube Music</small></span><span className="go"><Icon name="play"/></span></button>)}</div></>}
         <h2>Tìm bài hát</h2>
         <form onSubmit={e => { e.preventDefault(); search(); }}>
           <input aria-label="Tìm bài hát hoặc nghệ sĩ" placeholder="Tên bài hát, nghệ sĩ…" value={query} maxLength={200} onChange={e => setQuery(e.target.value)} />
-          <button disabled={searching || !ext || !query.trim()}>{searching ? 'Đang tìm…' : 'Tìm'}</button>
+          <button disabled={searching || !hostConnected || !query.trim()}>{searching ? 'Đang tìm…' : 'Tìm'}</button>
         </form>
-        <p className="search-note">Tìm trực tiếp trên trang YouTube Music đang mở ở máy tính.</p>
+        <p className="search-note">Tìm trực tiếp trong YouTube Music trên app desktop.</p>
         {searchNote && <p className="search-note warn">{searchNote}</p>}
         <div className="results">
           {results.map((r, i) => (
-            <button className="search-result" style={{ animationDelay: `${Math.min(i, 10) * 35}ms` }} key={r.url} onClick={() => command('playResult', r.url)} disabled={!ext}>
-              {r.artwork && <img src={r.artwork} alt="" loading="lazy" />}
-              <span><b>{r.title}</b><small>{r.artist}</small></span>
-              <span className="go" aria-hidden="true"><Icon name="play" /></span>
-            </button>
+            <div className="result-row" key={r.url} style={{ animationDelay: `${Math.min(i, 10) * 35}ms` }}>
+              <button className="search-result" onClick={() => command('playResult', r.url)} disabled={!hostConnected}>
+                {r.artwork && <img src={r.artwork} alt="" loading="lazy" />}
+                <span><b>{r.title}</b><small>{r.artist}</small></span>
+                <span className="go" aria-hidden="true"><Icon name="play" /></span>
+              </button>
+              <button className="enqueue" onClick={() => command('enqueue', r.url)} disabled={!hostConnected}>+ Queue</button>
+            </div>
           ))}
         </div>
       </section>
@@ -276,10 +293,10 @@ function App() {
 function Dashboard() {
   const [info, I] = useState<any>(null);
   const [devices, D] = useState<any[]>([]);
-  const [ext, X] = useState(false);
+  const [hostConnected, X] = useState(false);
   async function refresh() {
     try {
-      const [a, b, c] = await Promise.all([fetch('/api/pair-info').then(r => r.json()), fetch('/api/devices').then(r => r.json()), fetch('/api/extension-status').then(r => r.json())]);
+      const [a, b, c] = await Promise.all([fetch('/api/pair-info').then(r => r.json()), fetch('/api/devices').then(r => r.json()), fetch('/api/desktop-status').then(r => r.json())]);
       I(a); D(b); X(c.connected);
     } catch { /* keep last known status */ }
   }
@@ -288,13 +305,13 @@ function Dashboard() {
     <main className="dashboard">
       <header className="top">
         <div className="brand"><Logo size={46} /><div><b>MyHug</b><span>Music Connect</span></div></div>
-        <div className={`status ${ext ? 'on' : 'wait'}`}><i />{ext ? 'Extension trực tuyến' : 'Chưa thấy extension'}</div>
+        <div className={`status ${hostConnected ? 'on' : 'wait'}`}><i />{hostConnected ? 'App desktop trực tuyến' : 'App desktop chưa chạy'}</div>
       </header>
       <h1 className="dash-title">Ghép nối điện thoại</h1>
       <p className="dash-copy">Quét mã QR bằng camera điện thoại để kết nối trực tiếp. Mã dùng một lần, hết hạn sau 5 phút.</p>
       <div className="pairbox">
         <img key={info?.qrExpires} src={'/api/pair-qr?t=' + (info?.qrExpires || 0)} alt="Mã QR ghép nối" />
-        <div><small>Địa chỉ trên mạng nội bộ</small><span>{info?.url}</span></div>
+        <div><small>Địa chỉ trên mạng nội bộ</small><span>{info?.url}</span><small>PIN dự phòng · hết hạn sau 5 phút</small><strong className="pair-pin">{info?.pin || '------'}</strong></div>
       </div>
       <h2>Thiết bị đã ghép nối</h2>
       {devices.length ? devices.map(d => (

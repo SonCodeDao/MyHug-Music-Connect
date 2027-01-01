@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { validCommand } from './protocol.js';
+import { startDesktopHost, stopDesktopHost } from './browserHost.js';
 const PORT = Number(process.env.MYHUG_PORT || 47831);
 const PIN_TTL = 5 * 60_000;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -19,19 +20,19 @@ const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 const sockets = new Set();
 const wsTokens = new Map();
 const pending = new Map();
-let ext = null;
+let desktopPeer = null;
 let qrCode = crypto.randomBytes(32).toString('hex');
 let qrExpires = Date.now() + 300000;
 let pin = '';
 let pinExpires = 0;
 let tries = new Map();
-let state = { extensionConnected: false, playerConnected: false, track: null, playing: false, currentTime: 0, duration: 0, volume: 1, muted: false, updatedAt: Date.now() };
+let state = { desktopConnected: false, playerConnected: false, track: null, playing: false, currentTime: 0, duration: 0, volume: 1, muted: false, updatedAt: Date.now() };
 const paired = new Map(); // token -> device label
 const id = (n = 32) => crypto.randomBytes(n).toString('hex');
-const staleState = () => { if (!ext || ext.readyState !== WebSocket.OPEN || Date.now() - state.updatedAt < 15000)
+const staleState = () => { if (!desktopPeer || desktopPeer.readyState !== WebSocket.OPEN || Date.now() - state.updatedAt < 15000)
     return false; if (!state.playerConnected && !state.track && !state.playing)
     return false; state = { ...state, playerConnected: false, track: null, playing: false, currentTime: 0, duration: 0, updatedAt: Date.now() }; for (const c of sockets)
-    if (c !== ext && c.readyState === WebSocket.OPEN)
+    if (c !== desktopPeer && c.readyState === WebSocket.OPEN)
         c.send(JSON.stringify({ type: 'state', state, computer: os.hostname() })); return true; };
 setInterval(staleState, 5000).unref();
 const COMMAND_TIMEOUT = (command) => command === 'search' ? 30000 : 15000;
@@ -51,7 +52,7 @@ app.use((req, res, next) => { if (!hostOk(req))
 } next(); });
 const auth = (req, res, next) => { const token = String(req.headers.authorization || '').replace(/^Bearer /, ''); if (!paired.has(token))
     return res.status(401).json({ error: 'pairing_required' }); req.device = paired.get(token); next(); };
-app.get('/api/status', (_req, res) => { staleState(); res.json({ ...state, extensionConnected: !!ext && ext.readyState === WebSocket.OPEN, connectedDevices: paired.size, computer: os.hostname() }); });
+app.get('/api/status', (_req, res) => { staleState(); res.json({ ...state, desktopConnected: !!desktopPeer && desktopPeer.readyState === WebSocket.OPEN, connectedDevices: paired.size, computer: os.hostname() }); });
 app.get('/api/pair-info', (req, res) => { if (!isLoopback(req.socket.remoteAddress))
     return res.status(403).end(); if (!pin || Date.now() > pinExpires) {
     pin = id(3).slice(0, 6).toUpperCase();
@@ -81,8 +82,12 @@ app.delete('/api/devices/:tail', (req, res) => { if (!isLoopback(req.socket.remo
             if (token === t)
                 client.close(4403, 'revoked');
     } res.json({ ok: true }); });
-app.get('/api/extension-status', (req, res) => { if (!isLoopback(req.socket.remoteAddress))
-    return res.status(403).end(); res.json({ connected: !!ext && ext.readyState === WebSocket.OPEN }); });
+app.get('/api/desktop-status', (req, res) => { if (!isLoopback(req.socket.remoteAddress))
+    return res.status(403).end(); res.json({ connected: !!desktopPeer && desktopPeer.readyState === WebSocket.OPEN }); });
+app.post('/api/shutdown', (req, res) => { if (!isLoopback(req.socket.remoteAddress))
+    return res.status(403).end(); res.json({ ok: true }); setTimeout(() => { void stopDesktopHost().finally(() => { for (const ws of sockets)
+    ws.close(1001, 'server_shutdown'); server.close(); setTimeout(() => { for (const ws of sockets)
+    ws.terminate(); }, 400).unref(); }); }, 100); });
 app.use(express.static(path.join(root, 'mobile', 'dist')));
 app.get('*path', (_req, res) => res.sendFile(path.join(root, 'mobile', 'dist', 'index.html')));
 server.on('upgrade', (req, socket, head) => { try {
@@ -99,12 +104,12 @@ catch {
 wss.on('connection', (ws, req) => { const loop = isLoopback(req.socket.remoteAddress || ''); let role = 'pending'; let last = Date.now(); sockets.add(ws); ws.on('message', raw => { last = Date.now(); try {
     const m = JSON.parse(raw.toString());
     if (role === 'pending') {
-        if (loop && m.type === 'extension_hello') {
-            role = 'extension';
-            if (ext && ext !== ws)
-                ext.close();
-            ext = ws;
-            state.extensionConnected = true;
+        if (loop && m.type === 'desktop_hello') {
+            role = 'desktop';
+            if (desktopPeer && desktopPeer !== ws)
+                desktopPeer.close();
+            desktopPeer = ws;
+            state.desktopConnected = true;
             for (const client of sockets)
                 if (client !== ws && client.readyState === WebSocket.OPEN)
                     client.send(JSON.stringify({ type: 'state', state, computer: os.hostname() }));
@@ -120,7 +125,7 @@ wss.on('connection', (ws, req) => { const loop = isLoopback(req.socket.remoteAdd
         ws.close(4401, 'unauthorized');
         return;
     }
-    if (role === 'extension' && loop) {
+    if (role === 'desktop' && loop) {
         if (m.type === 'state' && m.state && typeof m.state === 'object') {
             state = { ...state, ...m.state, updatedAt: Date.now() };
             for (const c of sockets)
@@ -143,8 +148,8 @@ wss.on('connection', (ws, req) => { const loop = isLoopback(req.socket.remoteAdd
             ws.send(JSON.stringify({ type: 'error', error: 'invalid_command', requestId: m.requestId }));
             return;
         }
-        if (!ext || ext.readyState !== WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'error', error: 'extension_offline', requestId: m.requestId }));
+        if (!desktopPeer || desktopPeer.readyState !== WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'error', error: 'desktop_offline', requestId: m.requestId }));
             return;
         }
         if (['seek', 'volume'].includes(m.command) && (!Number.isFinite(Number(m.value)) || Number(m.value) < 0 || Number(m.value) > (m.command === 'volume' ? 100 : 86400))) {
@@ -158,7 +163,7 @@ wss.on('connection', (ws, req) => { const loop = isLoopback(req.socket.remoteAdd
         const timer = setTimeout(() => { pending.delete(requestId); if (ws.readyState === WebSocket.OPEN)
             ws.send(JSON.stringify({ type: 'error', error: 'command_timeout', requestId })); }, COMMAND_TIMEOUT(m.command));
         pending.set(requestId, { phone: ws, timer });
-        ext.send(JSON.stringify({ type: 'command', command: m.command, value: m.value, requestId }));
+        desktopPeer.send(JSON.stringify({ type: 'command', command: m.command, value: m.value, requestId }));
     }
 }
 catch {
@@ -167,15 +172,15 @@ catch {
     if (p.phone === ws) {
         clearTimeout(p.timer);
         pending.delete(rid);
-    } if (ext === ws) {
+    } if (desktopPeer === ws) {
     for (const [rid, p] of pending) {
         clearTimeout(p.timer);
         if (p.phone.readyState === WebSocket.OPEN)
-            p.phone.send(JSON.stringify({ type: 'error', error: 'extension_offline', requestId: rid }));
+            p.phone.send(JSON.stringify({ type: 'error', error: 'desktop_offline', requestId: rid }));
         pending.delete(rid);
     }
-    ext = null;
-    state = { ...state, extensionConnected: false, playerConnected: false, track: null, playing: false, currentTime: 0, duration: 0, updatedAt: Date.now() };
+    desktopPeer = null;
+    state = { ...state, desktopConnected: false, playerConnected: false, track: null, playing: false, currentTime: 0, duration: 0, updatedAt: Date.now() };
     for (const client of sockets)
         if (client !== ws && client.readyState === WebSocket.OPEN)
             client.send(JSON.stringify({ type: 'state', state, computer: os.hostname() }));
@@ -189,4 +194,4 @@ setInterval(() => { for (const ws of sockets) {
     if (ws.readyState === WebSocket.OPEN)
         ws.ping();
 } }, 10_000).unref();
-server.listen(PORT, '0.0.0.0', () => { console.log(`MyHug Music Connect on http://127.0.0.1:${PORT}`); console.log(`LAN: ${(ips().map(x => `http://${x}:${PORT}`).join(', ') || 'no IPv4 LAN address detected')}`); console.log('LAN HTTP/WS traffic is unencrypted. Use only on a trusted private network.'); });
+server.listen(PORT, '0.0.0.0', () => { console.log(`MyHug Music Connect on http://127.0.0.1:${PORT}`); console.log(`LAN: ${(ips().map(x => `http://${x}:${PORT}`).join(', ') || 'no IPv4 LAN address detected')}`); console.log('LAN HTTP/WS traffic is unencrypted. Use only on a trusted private network.'); startDesktopHost(); });

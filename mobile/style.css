@@ -108,6 +108,11 @@ main {
 }
 .controls .play svg { width: 32px; height: 32px; }
 .controls .play:not(:disabled):active { transform: scale(.93); box-shadow: 0 4px 18px #0005, 0 0 0 10px #c5b3ff1f; }
+.extras { display: flex; justify-content: center; gap: 8px; margin: -4px 0 16px; }
+.extras button { min-height: 38px; border: 1px solid var(--line); border-radius: 11px; padding: 0 11px; background: #ffffff06; color: #bdb3ca; font-size: 11px; transition: background .18s ease, color .18s ease, transform .16s ease; }
+.extras button.active { border-color: #c5b3ff48; background: #c5b3ff16; color: #e7dcff; }
+.extras button:disabled { opacity: .48; }
+.extras button:not(:disabled):active { transform: scale(.96); }
 
 .volume-label { display: flex; justify-content: space-between; color: #c1b7cc; font-size: 12px; margin: 2px 4px 8px; font-variant-numeric: tabular-nums; }
 .volume { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 16px; background: #ffffff05; }
@@ -140,6 +145,7 @@ main {
 .search-result small { display: block; color: #a79ab7; font-size: 11px; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-result .go { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #ffffff0b; color: var(--accent); flex-shrink: 0; transition: background .2s ease; }
 .search-result .go svg { width: 15px; height: 15px; }
+.result-row{display:flex;align-items:center;border-bottom:1px solid #ffffff0d;gap:5px}.result-row .search-result{border-bottom:0;min-width:0}.enqueue{border:1px solid #ffffff18;border-radius:9px;background:#ffffff08;color:#d6c7ee;padding:8px;font-size:10px;white-space:nowrap}.enqueue:disabled{opacity:.45}
 
 .error { font-size: 13px; color: var(--error); background: #ff454512; border: 1px solid #ff454520; padding: 12px 14px; border-radius: 12px; margin: 16px 0 0; animation: rowIn .3s ease both; }
 
@@ -160,6 +166,7 @@ main {
 .pairbox div { display: flex; flex-direction: column; gap: 8px; }
 .pairbox small { font-size: 11px; color: #a69ab7; text-transform: uppercase; letter-spacing: 1.2px; }
 .pairbox span { font-size: 13px; color: #d8cdea; font-weight: 600; overflow-wrap: anywhere; }
+.pairbox .pair-pin { font-size: 24px; letter-spacing: 5px; font-variant-numeric: tabular-nums; color: #eee8ff; }
 .dashboard h2 { font-size: 15px; margin: 26px 0 12px; }
 .devrow { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding: 14px 0; }
 .devrow button { background: #ffffff08; border: 1px solid #ffffff19; border-radius: 10px; padding: 10px 14px; color: #c8b5ed; transition: background .2s ease; }

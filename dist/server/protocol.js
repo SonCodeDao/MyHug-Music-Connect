@@ -1,4 +1,4 @@
-export const ALLOWED = new Set(['play', 'pause', 'toggle', 'next', 'previous', 'seek', 'volume', 'mute', 'shuffle', 'repeat', 'like', 'search', 'playResult', 'queue', 'playQueueItem', 'playlists', 'playPlaylist']);
+export const ALLOWED = new Set(['play', 'pause', 'toggle', 'next', 'previous', 'seek', 'volume', 'mute', 'shuffle', 'repeat', 'like', 'search', 'playResult', 'queue', 'playQueueItem', 'playlists', 'playPlaylist', 'enqueue']);
 export function validCommand(x) { if (!x || typeof x !== 'object')
     return false; const c = x; if (!ALLOWED.has(c.command))
     return false; if (c.command === 'search')
@@ -10,7 +10,7 @@ export function validCommand(x) { if (!x || typeof x !== 'object')
     catch {
         return false;
     }
-} if (c.command === 'playQueueItem' || c.command === 'playResult') {
+} if (c.command === 'enqueue' || c.command === 'playQueueItem' || c.command === 'playResult') {
     try {
         const u = new URL(c.value);
         return u.origin === 'https://music.youtube.com' && u.pathname === '/watch' && /^[a-zA-Z0-9_-]{11}$/.test(u.searchParams.get('v') || '');

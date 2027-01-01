@@ -2,6 +2,7 @@
 setlocal
 cd /d "%~dp0"
 if not exist "dist\server\index.js" (echo Run SETUP.cmd first.& pause& exit /b 1)
+if not exist "work" mkdir "work"
 for /f %%i in ('powershell -NoProfile -Command "$p=Start-Process -FilePath (Get-Command node).Source -ArgumentList 'dist/server/index.js' -WorkingDirectory (Get-Location).Path -PassThru; $p.Id"') do set MYHUG_PID=%%i
 if not defined MYHUG_PID (echo Could not start MyHug.& pause& exit /b 1)
 echo %MYHUG_PID%>work\server.pid
