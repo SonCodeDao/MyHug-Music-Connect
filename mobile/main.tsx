@@ -8,7 +8,7 @@ type State = {
   extensionConnected: boolean; playerConnected: boolean; track?: Track | null;
   playing: boolean; currentTime: number; duration: number; volume: number; muted: boolean; computer?: string;
 };
-type SearchResult = { title: string; artist: string; artwork: string; url: string };
+type SearchResult = { title: string; artist: string; artwork: string; url: string }; type RemoteItem={title:string;artist?:string;artwork:string;url:string};
 
 const ERRORS: Record<string, string> = {
   extension_offline: 'Extension trên máy tính chưa kết nối.',
@@ -72,7 +72,7 @@ function App() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
-  const [searchNote, setSearchNote] = useState('');
+  const [searchNote, setSearchNote] = useState('');const [queue,setQueue]=useState<RemoteItem[]>([]),[playlists,setPlaylists]=useState<RemoteItem[]>([]),[remoteBusy,setRemoteBusy]=useState('');const remoteRequest=useRef('');
   const [natural, setNatural] = useState(0);
   const searchRequest = useRef('');
   const volumeTimer = useRef<any>(null);
@@ -102,7 +102,7 @@ function App() {
             setSearching(false);
             if (m.ok) { setResults(m.results || []); setSearchNote((m.results || []).length ? '' : 'Không tìm thấy bài hát phù hợp.'); }
             else setSearchNote(errorText(m.error, 'Không đọc được kết quả tìm kiếm.'));
-          } else if (m.ok === false) showError(errorText(m.error));
+          } else if(m.requestId===remoteRequest.current){setRemoteBusy('');if(m.ok){if(Array.isArray(m.queue))setQueue(m.queue);if(Array.isArray(m.playlists))setPlaylists(m.playlists)}else showError(errorText(m.error,'Không đọc được danh sách từ YouTube Music.'));} else if (m.ok === false) showError(errorText(m.error));
         }
         if (m.type === 'error') {
           if (m.requestId === searchRequest.current) { setSearching(false); setSearchNote(errorText(m.error, 'Tìm kiếm thất bại.')); }
@@ -144,7 +144,7 @@ function App() {
     }
   }
 
-  function search() {
+  function requestRemote(kind:'queue'|'playlists'){const requestId=kind+'-'+Date.now();remoteRequest.current=requestId;setRemoteBusy(kind);sendRaw({type:'command',command:kind,requestId});}function search() {
     if (!query.trim()) return;
     setSearchNote('');
     setResults([]);
@@ -250,7 +250,7 @@ function App() {
         </div>
       </article>
 
-      <section className="search-section">
+      <section className="search-section"><div className="remote-actions"><button onClick={()=>requestRemote('queue')} disabled={!ext||remoteBusy==='queue'}>{remoteBusy==='queue'?'Đang đọc…':'Hàng đợi YTM'}</button><button onClick={()=>requestRemote('playlists')} disabled={!ext||remoteBusy==='playlists'}>{remoteBusy==='playlists'?'Đang đọc…':'Playlist của tôi'}</button></div>{queue.length>0&&<><h2>Hàng đợi hiện tại</h2><div className="results">{queue.map((r,i)=><button className="search-result" style={{animationDelay:`${Math.min(i,10)*25}ms`}} key={r.url} onClick={()=>command('playQueueItem',r.url)}>{r.artwork&&<img src={r.artwork} alt=""/>}<span><b>{r.title}</b><small>{r.artist}</small></span><span className="go"><Icon name="play"/></span></button>)}</div></>}{playlists.length>0&&<><h2>Playlist YouTube Music</h2><div className="results">{playlists.map((r,i)=><button className="search-result" style={{animationDelay:`${Math.min(i,10)*25}ms`}} key={r.url} onClick={()=>command('playPlaylist',r.url)}>{r.artwork&&<img src={r.artwork} alt=""/>}<span><b>{r.title}</b><small>Phát trên YouTube Music</small></span><span className="go"><Icon name="play"/></span></button>)}</div></>}
         <h2>Tìm bài hát</h2>
         <form onSubmit={e => { e.preventDefault(); search(); }}>
           <input aria-label="Tìm bài hát hoặc nghệ sĩ" placeholder="Tên bài hát, nghệ sĩ…" value={query} maxLength={200} onChange={e => setQuery(e.target.value)} />

@@ -16,10 +16,10 @@ function forwardCommand(m: any) {
     if (!t?.id) { send({ type: 'ack', requestId: m.requestId, ok: false, error: 'youtube_music_tab_not_found' }); return; }
     chrome.tabs.sendMessage(t.id, m).then(resp => {
       if (resp) { send(resp); return; }
-      // Search replies after navigation from the reloaded page; other commands reply immediately.
-      if (m.command !== 'search') send({ type: 'ack', requestId: m.requestId, ok: false, error: 'no_response_from_tab' });
+      // Search and playlist discovery reply after the YTM page has navigated.
+      if (m.command !== 'search' && m.command !== 'playlists') send({ type: 'ack', requestId: m.requestId, ok: false, error: 'no_response_from_tab' });
     }).catch(() => {
-      if (m.command !== 'search') send({ type: 'ack', requestId: m.requestId, ok: false, error: 'reload_youtube_music' });
+      if (m.command !== 'search' && m.command !== 'playlists') send({ type: 'ack', requestId: m.requestId, ok: false, error: 'reload_youtube_music' });
     });
   });
 }

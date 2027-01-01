@@ -189,3 +189,4 @@ main {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .ambient { animation: none; }
 }
+.remote-actions{display:flex;gap:9px;margin:12px 0 20px}.remote-actions button{flex:1;min-height:44px;padding:10px;border-radius:12px;border:1px solid var(--line,#ffffff20);background:#ffffff08;color:#eee7f5;font-size:12px;font-weight:600}.remote-actions button:disabled{opacity:.55}

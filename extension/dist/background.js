@@ -24,9 +24,9 @@
           send(resp);
           return;
         }
-        if (m.command !== "search") send({ type: "ack", requestId: m.requestId, ok: false, error: "no_response_from_tab" });
+        if (m.command !== "search" && m.command !== "playlists") send({ type: "ack", requestId: m.requestId, ok: false, error: "no_response_from_tab" });
       }).catch(() => {
-        if (m.command !== "search") send({ type: "ack", requestId: m.requestId, ok: false, error: "reload_youtube_music" });
+        if (m.command !== "search" && m.command !== "playlists") send({ type: "ack", requestId: m.requestId, ok: false, error: "reload_youtube_music" });
       });
     });
   }

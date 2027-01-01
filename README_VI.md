@@ -27,7 +27,8 @@ Server dùng HTTP và WebSocket không mã hóa trên LAN. Chỉ chạy trên m�
 - Tìm kiếm mở trang kết quả thật của YouTube Music trên PC, đọc tên bài, nghệ sĩ, artwork và phát đúng bài khi chọn. Pause/seek/volume có acknowledgement, timeout và thông báo lỗi riêng; thanh kéo được debounce trước khi gửi lệnh.
 - Artwork lấy từ thanh trình phát được nâng lên bản 544×544 khi URL hỗ trợ tham số kích thước; ảnh nhỏ hơn 180px được hiển thị thu nhỏ để không bị nhòe. Nền lấy từ artwork hiện tại, có gradient dự phòng và chuyển mượt khi đổi bài.
 - Giao diện dùng logo MH ở header, dark mode, responsive iPhone/Android với safe area, tôn trọng prefers-reduced-motion. Một badge trạng thái phân biệt mất kết nối máy tính, chưa thấy extension, chưa mở YouTube Music và trình phát sẵn sàng.
-- Queue, shuffle, repeat, like và playlist chưa được triển khai. Chức năng tìm kiếm cần xác nhận trên phiên YTM thực tế sau khi reload extension.
+- Tìm kiếm đọc kết quả đã render trong trang YouTube Music trên PC; bấm một kết quả sẽ phát bài thật trong YTM. App có thể yêu cầu đọc queue đang mở và playlist từ Library; chọn mục gửi lệnh cho tab YTM phát thật. Các mục này phụ thuộc DOM mà YTM render và cần reload extension sau khi build.
+- Shuffle, repeat và like chưa được kiểm chứng/triển khai trong giao diện điện thoại.
 - Chưa kiểm thử trên điện thoại thật. YTM có thể thay đổi DOM, nên cần kiểm tra sau khi extension được nạp lại.
 - Automated tests hiện bao phủ allowlist lệnh và validation cơ bản. Không có test tích hợp browser/YouTube Music.
 

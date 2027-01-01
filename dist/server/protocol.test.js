@@ -11,3 +11,6 @@ test('search requires a nonempty bounded query', () => { assert.equal(validComma
     assert.equal(validCommand({ command: 'search', value }), false); });
 test('playResult accepts only YouTube Music track links', () => { assert.equal(validCommand({ command: 'playResult', value: 'https://music.youtube.com/watch?v=abcdefghijk' }), true); for (const value of ['https://evil.example/watch?v=abcdefghijk', 'javascript:alert(1)', 'https://music.youtube.com/search?q=hello'])
     assert.equal(validCommand({ command: 'playResult', value }), false); });
+test('queue playback accepts only YouTube Music track links', () => { assert.equal(validCommand({ command: 'playQueueItem', value: 'https://music.youtube.com/watch?v=abcdefghijk' }), true); assert.equal(validCommand({ command: 'playQueueItem', value: 'https://evil.example/watch?v=abcdefghijk' }), false); });
+test('playlist playback accepts only YouTube Music playlist links', () => { assert.equal(validCommand({ command: 'playPlaylist', value: 'https://music.youtube.com/playlist?list=PL123' }), true); for (const value of ['https://evil.example/playlist?list=PL123', 'https://music.youtube.com/watch?v=abcdefghijk', 'javascript:alert(1)'])
+    assert.equal(validCommand({ command: 'playPlaylist', value }), false); });

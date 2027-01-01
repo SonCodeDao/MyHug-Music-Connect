@@ -103,6 +103,10 @@ function setVolume(value: number): boolean {
   return false;
 }
 
+
+function collectQueue(){const rows=Array.from(document.querySelectorAll<HTMLElement>('ytmusic-player-queue-item'));const seen=new Set<string>();return rows.flatMap(row=>{const a=row.querySelector<HTMLAnchorElement>('a[href*="watch?v="]');if(!a)return[];try{const u=new URL(a.href,location.origin),id=u.searchParams.get('v')||'';if(u.origin!==location.origin||!/[\w-]{11}/.test(id)||seen.has(id))return[];seen.add(id);const title=row.querySelector('.song-title,.title')?.textContent?.trim()||a.textContent?.trim()||'';const img=row.querySelector<HTMLImageElement>('img');return title?[{title,artist:cleanArtist(row.querySelector('.byline')?.textContent||''),artwork:hiResArtwork(img?.src||''),url:'https://music.youtube.com/watch?v='+id}]:[]}catch{return[]}}).slice(0,100)}
+function collectPlaylists(){const seen=new Set<string>();return Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href*="list="]')).flatMap(a=>{try{const u=new URL(a.href,location.origin),id=u.searchParams.get('list')||'';if(u.origin!==location.origin||!id||seen.has(id)||!/(PL|OLAK5uy_|RD)/.test(id))return[];const title=(a.getAttribute('title')||a.querySelector('.title')?.textContent||a.textContent||'').replace(/\s+/g,' ').trim();if(!title)return[];seen.add(id);const img=a.querySelector<HTMLImageElement>('img');return[{title,artwork:hiResArtwork(img?.src||''),url:'https://music.youtube.com/playlist?list='+encodeURIComponent(id)}]}catch{return[]}}).slice(0,100)}
+
 function runCommand(command: string, value: any): { ok: boolean; error?: string } {
   const el = media();
   switch (command) {
@@ -197,13 +201,14 @@ function collectResults() {
     if (!title) continue;
     const secondary = row.querySelector('.secondary-flex-columns')?.textContent || '';
     const img = row.querySelector<HTMLImageElement>('img');
-    const artwork = img && /^https?:/.test(img.src) && !img.src.startsWith('data:') ? img.src : '';
+    const artwork = img && /^https?:/.test(img.src) && !img.src.startsWith('data:') ? hiResArtwork(img.src) : '';
     seen.add(canonical);
     results.push({ title, artist: cleanArtist(secondary), album: '', artwork, url: canonical });
   }
   return results.slice(0, 30);
 }
 
+const pendingLists=sessionStorage.getItem('myhug-playlists');if(pendingLists){sessionStorage.removeItem('myhug-playlists');try{const task=JSON.parse(pendingLists);let n=0;const timer=setInterval(()=>{const playlists=collectPlaylists();if(playlists.length||++n>=30){clearInterval(timer);chrome.runtime.sendMessage({type:'ack',requestId:task.requestId,ok:playlists.length>0,playlists,error:playlists.length?undefined:'playlists_unavailable'}).catch(()=>{})}},400)}catch{}}
 const pendingSearch = sessionStorage.getItem('myhug-search');
 if (pendingSearch) {
   sessionStorage.removeItem('myhug-search');
@@ -234,6 +239,10 @@ chrome.runtime.onMessage.addListener((m, _sender, reply) => {
     // No reply here: the page reloads, so the new content script sends the ack itself.
     return false;
   }
+  if(m?.type==='command'&&m.command==='queue'){const b=playerBar()?.querySelector<HTMLElement>('#queue-button,button[aria-label*="queue" i]');if(b&&!document.querySelector('ytmusic-player-queue-item'))b.click();let n=0;const timer=setInterval(()=>{const queue=collectQueue();if(queue.length||++n>=20){clearInterval(timer);reply({type:'ack',requestId:m.requestId,ok:queue.length>0,queue,error:queue.length?undefined:'queue_empty_or_unavailable'})}},300);return true;}
+  if(m?.type==='command'&&m.command==='playQueueItem'){try{const u=new URL(m.value),id=u.searchParams.get('v');const row=Array.from(document.querySelectorAll<HTMLAnchorElement>('ytmusic-player-queue-item a[href*="watch?v="]')).find(a=>new URL(a.href,location.origin).searchParams.get('v')===id);if(!row)throw Error();row.click();reply({type:'ack',requestId:m.requestId,ok:true})}catch{reply({type:'ack',requestId:m.requestId,ok:false,error:'queue_item_not_found'})}return true;}
+  if(m?.type==='command'&&m.command==='playlists'){sessionStorage.setItem('myhug-playlists',JSON.stringify({requestId:m.requestId,at:Date.now()}));if(!location.pathname.includes('/library'))location.assign('/library');return false;}
+  if(m?.type==='command'&&m.command==='playPlaylist'){try{const u=new URL(m.value);if(u.origin!==location.origin||!u.searchParams.get('list'))throw Error();location.assign(u.href);reply({type:'ack',requestId:m.requestId,ok:true})}catch{reply({type:'ack',requestId:m.requestId,ok:false,error:'invalid_playlist'})}return true;}
   if (m?.type === 'command' && m.command === 'playResult') {
     try {
       const url = new URL(m.value);
