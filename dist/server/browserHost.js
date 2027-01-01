@@ -16,32 +16,57 @@ let socket = null;
 let retry;
 let publishing;
 let stopping = false;
+let snapshotBusy = false;
+let ensuringPage = null;
 const send = (data) => { if (socket?.readyState === WebSocket.OPEN)
     socket.send(JSON.stringify(data)); };
 const isOpen = () => !!page && !page.isClosed() && page.url().startsWith('https://music.youtube.com/');
+async function ensurePage() {
+    if (ensuringPage)
+        return ensuringPage;
+    const ensure = async () => {
+        if (!browser)
+            return false;
+        if (page && !page.isClosed() && isOpen())
+            return true;
+        const pages = await browser.pages();
+        const ytm = pages.find(candidate => !candidate.isClosed() && candidate.url().startsWith('https://music.youtube.com/'));
+        if (ytm) {
+            page = ytm;
+            return true;
+        }
+        if (page && !page.isClosed()) {
+            const url = page.url();
+            if (/^https:\/\/(accounts\.google\.com|myaccount\.google\.com|consent\.youtube\.com)\//i.test(url) || /^https:\/\/(www\.)?youtube\.com\/signin(?:[/?#]|$)/i.test(url))
+                return false;
+            await page.goto('https://music.youtube.com', { waitUntil: 'domcontentloaded' });
+            return true;
+        }
+        page = await browser.newPage();
+        await page.goto('https://music.youtube.com', { waitUntil: 'domcontentloaded' });
+        return true;
+    };
+    ensuringPage = ensure();
+    try {
+        return await ensuringPage;
+    }
+    finally {
+        ensuringPage = null;
+    }
+}
 async function stateSnapshot() {
+    await ensurePage().catch(() => false);
     if (!isOpen())
-        return { playerConnected: false, track: null, playing: false, currentTime: 0, duration: 0, volume: 0.5, muted: false };
+        return { ytmReady: false, playerConnected: false, track: null, playing: false, currentTime: 0, duration: 0, volume: 0.5, muted: false };
     return page.evaluate(() => {
-        const deep = (root, selector) => {
-            const out = [];
-            const visit = (node) => {
-                out.push(...Array.from(node.querySelectorAll(selector)));
-                for (const el of Array.from(node.querySelectorAll('*')))
-                    if (el.shadowRoot)
-                        visit(el.shadowRoot);
-            };
-            visit(root);
-            return [...new Set(out)];
-        };
-        const bar = deep(document, 'ytmusic-player-bar')[0] || null;
-        const media = deep(document, 'video,audio').find(x => !x.paused) || deep(document, 'video,audio')[0];
+        const bar = document.querySelector('ytmusic-player-bar');
+        const media = document.querySelector('video,audio');
         const title = (bar?.querySelector('.title[title],.title')?.getAttribute('title') || bar?.querySelector('.title')?.textContent || '').trim();
         const byline = (bar?.querySelector('.byline')?.textContent || '').trim();
-        const image = (bar ? deep(bar, 'img')[0] : undefined)?.src || '';
+        const image = bar?.querySelector('img')?.src || '';
         const artwork = image.replace(/=w\d+-h\d+(?:-[a-z0-9-]+)?$/i, '=w1200-h1200-l90-rj');
-        const slider = deep(document, '#volume-slider')[0];
-        const buttons = bar ? deep(bar, 'button,[role="button"]') : [];
+        const slider = document.querySelector('#volume-slider');
+        const buttons = bar ? Array.from(bar.querySelectorAll('button,[role="button"]')) : [];
         const label = (el) => `${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`.trim().toLowerCase();
         const shuffleButton = buttons.find(el => /shuffle/.test(label(el)));
         const shuffleLabel = shuffleButton ? label(shuffleButton) : '';
@@ -52,6 +77,7 @@ async function stateSnapshot() {
             : /repeat (all|playlist)/.test(repeatLabel) || /turn repeat off/.test(repeatLabel) ? 'all'
                 : 'off';
         return {
+            ytmReady: true,
             playerConnected: !!media || !!title,
             track: title ? { title, artist: byline, album: '', artwork } : null,
             playing: !!media && !media.paused && !media.ended,
@@ -63,7 +89,7 @@ async function stateSnapshot() {
             repeat,
             liked: !!likeButton && /^(unlike|remove like)/.test(label(likeButton)),
         };
-    }).catch(() => ({ playerConnected: false, track: null, playing: false, currentTime: 0, duration: 0, volume: 0.5, muted: false }));
+    }).catch(() => ({ ytmReady: false, playerConnected: false, track: null, playing: false, currentTime: 0, duration: 0, volume: 0.5, muted: false }));
 }
 async function openQueuePanel() {
     if (!isOpen())
@@ -85,7 +111,7 @@ async function openQueuePanel() {
     await new Promise(r => setTimeout(r, 300));
 }
 async function command(name, value) {
-    if (!isOpen())
+    if (!await ensurePage() || !isOpen())
         return { ok: false, error: 'youtube_music_tab_not_found' };
     if (name === 'search') {
         const beforeResults = await collectResults();
@@ -450,7 +476,21 @@ async function boot() {
 }
 async function connectBridge() {
     socket = new WebSocket(serverUrl);
-    socket.on('open', () => { send({ type: 'desktop_hello' }); clearInterval(publishing); publishing = setInterval(async () => send({ type: 'state', state: await stateSnapshot() }), 800); });
+    socket.on('open', () => {
+        send({ type: 'desktop_hello' });
+        clearInterval(publishing);
+        publishing = setInterval(async () => {
+            if (snapshotBusy)
+                return;
+            snapshotBusy = true;
+            try {
+                send({ type: 'state', state: await stateSnapshot() });
+            }
+            finally {
+                snapshotBusy = false;
+            }
+        }, 500);
+    });
     socket.on('message', async (data) => { let msg; try {
         msg = JSON.parse(data.toString());
     }

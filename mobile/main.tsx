@@ -5,7 +5,7 @@ import './style.css';
 
 type Track = { title: string; artist: string; album: string; artwork: string };
 type State = {
-  desktopConnected: boolean; playerConnected: boolean; track?: Track | null;
+  desktopConnected: boolean; ytmReady?: boolean; playerConnected: boolean; track?: Track | null;
   playing: boolean; currentTime: number; duration: number; volume: number; muted: boolean;
   shuffle?: boolean; repeat?: 'off' | 'all' | 'one'; liked?: boolean; computer?: string;
 };
@@ -13,8 +13,8 @@ type SearchResult = { title: string; artist: string; artwork: string; url: strin
 
 const ERRORS: Record<string, string> = {
   desktop_offline: 'App desktop chưa kết nối với YTM.',
+  youtube_music_tab_not_found: 'Mở hoặc đăng nhập YouTube Music trong cửa sổ Chrome do MyHug mở.',
   command_timeout: 'Máy tính không phản hồi lệnh. Thử lại sau giây lát.',
-  youtube_music_tab_not_found: 'Không tìm thấy cửa sổ YouTube Music do MyHug mở.',
   invalid_track: 'Liên kết bài hát không hợp lệ.',
   invalid_query: 'Từ khóa tìm kiếm không hợp lệ.',
   player_not_ready: 'Trình phát YouTube Music chưa sẵn sàng.',
@@ -179,10 +179,12 @@ function App() {
   );
 
   const hostConnected = ws && !!s?.desktopConnected;
-  const player = hostConnected && !!s?.playerConnected;
+  const ytmReady = hostConnected && !!s?.ytmReady;
+  const player = ytmReady && !!s?.playerConnected;
   const live = player && !!s?.track;
   const status = !ws ? { tone: 'off', text: 'Mất kết nối máy tính' }
     : !hostConnected ? { tone: 'wait', text: 'App desktop chưa kết nối YTM' }
+    : !ytmReady ? { tone: 'wait', text: 'Mở hoặc đăng nhập YTM trên máy tính' }
     : !player ? { tone: 'wait', text: 'Đang mở YouTube Music' }
     : !live ? { tone: 'on', text: 'Trình phát sẵn sàng' }
     : { tone: 'on', text: s?.playing ? 'Đang phát' : 'Đã kết nối' };
@@ -264,23 +266,23 @@ function App() {
         </div>
       </article>
 
-      <section className="search-section"><div className="remote-actions"><button onClick={()=>requestRemote('queue')} disabled={!hostConnected||remoteBusy==='queue'}>{remoteBusy==='queue'?'Đang đọc…':'Hàng đợi YTM'}</button><button onClick={()=>requestRemote('playlists')} disabled={!hostConnected||remoteBusy==='playlists'}>{remoteBusy==='playlists'?'Đang đọc…':'Playlist của tôi'}</button></div>{queue.length>0&&<><h2>Hàng đợi hiện tại</h2><div className="results">{queue.map((r,i)=><button className="search-result" style={{animationDelay:`${Math.min(i,10)*25}ms`}} key={r.url} onClick={()=>command('playQueueItem',r.url)}>{r.artwork&&<img src={r.artwork} alt=""/>}<span><b>{r.title}</b><small>{r.artist}</small></span><span className="go"><Icon name="play"/></span></button>)}</div></>}{playlists.length>0&&<><h2>Playlist YouTube Music</h2><div className="results">{playlists.map((r,i)=><button className="search-result" style={{animationDelay:`${Math.min(i,10)*25}ms`}} key={r.url} onClick={()=>command('playPlaylist',r.url)}>{r.artwork&&<img src={r.artwork} alt=""/>}<span><b>{r.title}</b><small>Phát trên YouTube Music</small></span><span className="go"><Icon name="play"/></span></button>)}</div></>}
+      <section className="search-section"><div className="remote-actions"><button onClick={()=>requestRemote('queue')} disabled={!ytmReady||remoteBusy==='queue'}>{remoteBusy==='queue'?'Đang đọc…':'Hàng đợi YTM'}</button><button onClick={()=>requestRemote('playlists')} disabled={!ytmReady||remoteBusy==='playlists'}>{remoteBusy==='playlists'?'Đang đọc…':'Playlist của tôi'}</button></div>{queue.length>0&&<><h2>Hàng đợi hiện tại</h2><div className="results">{queue.map((r,i)=><button className="search-result" style={{animationDelay:`${Math.min(i,10)*25}ms`}} key={r.url} onClick={()=>command('playQueueItem',r.url)} disabled={!ytmReady}>{r.artwork&&<img src={r.artwork} alt=""/>}<span><b>{r.title}</b><small>{r.artist}</small></span><span className="go"><Icon name="play"/></span></button>)}</div></>}{playlists.length>0&&<><h2>Playlist YouTube Music</h2><div className="results">{playlists.map((r,i)=><button className="search-result" style={{animationDelay:`${Math.min(i,10)*25}ms`}} key={r.url} onClick={()=>command('playPlaylist',r.url)} disabled={!ytmReady}>{r.artwork&&<img src={r.artwork} alt=""/>}<span><b>{r.title}</b><small>Phát trên YouTube Music</small></span><span className="go"><Icon name="play"/></span></button>)}</div></>}
         <h2>Tìm bài hát</h2>
         <form onSubmit={e => { e.preventDefault(); search(); }}>
           <input aria-label="Tìm bài hát hoặc nghệ sĩ" placeholder="Tên bài hát, nghệ sĩ…" value={query} maxLength={200} onChange={e => setQuery(e.target.value)} />
-          <button disabled={searching || !hostConnected || !query.trim()}>{searching ? 'Đang tìm…' : 'Tìm'}</button>
+          <button disabled={searching || !ytmReady || !query.trim()}>{searching ? 'Đang tìm…' : 'Tìm'}</button>
         </form>
         <p className="search-note">Tìm trực tiếp trong YouTube Music trên app desktop.</p>
         {searchNote && <p className="search-note warn">{searchNote}</p>}
         <div className="results">
           {results.map((r, i) => (
             <div className="result-row" key={r.url} style={{ animationDelay: `${Math.min(i, 10) * 35}ms` }}>
-              <button className="search-result" onClick={() => command('playResult', r.url)} disabled={!hostConnected}>
+              <button className="search-result" onClick={() => command('playResult', r.url)} disabled={!ytmReady}>
                 {r.artwork && <img src={r.artwork} alt="" loading="lazy" />}
                 <span><b>{r.title}</b><small>{r.artist}</small></span>
                 <span className="go" aria-hidden="true"><Icon name="play" /></span>
               </button>
-              <button className="enqueue" onClick={() => command('enqueue', r.url)} disabled={!hostConnected}>+ Queue</button>
+              <button className="enqueue" onClick={() => command('enqueue', r.url)} disabled={!ytmReady}>+ Queue</button>
             </div>
           ))}
         </div>
