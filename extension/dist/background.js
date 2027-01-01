@@ -12,6 +12,24 @@
       });
     });
   }
+  function forwardCommand(m) {
+    chrome.tabs.query({ url: "https://music.youtube.com/*" }, (tabs) => {
+      const t = tabs.find((x) => x.active && !x.discarded) || tabs.find((x) => x.active) || tabs.find((x) => !x.discarded) || tabs[0];
+      if (!t?.id) {
+        send({ type: "ack", requestId: m.requestId, ok: false, error: "youtube_music_tab_not_found" });
+        return;
+      }
+      chrome.tabs.sendMessage(t.id, m).then((resp) => {
+        if (resp) {
+          send(resp);
+          return;
+        }
+        if (m.command !== "search") send({ type: "ack", requestId: m.requestId, ok: false, error: "no_response_from_tab" });
+      }).catch(() => {
+        if (m.command !== "search") send({ type: "ack", requestId: m.requestId, ok: false, error: "reload_youtube_music" });
+      });
+    });
+  }
   function connect() {
     if (sock && sock.readyState < 2) return;
     clearTimeout(reconnect);
@@ -27,14 +45,7 @@
       } catch {
         return;
       }
-      if (m.type === "command") chrome.tabs.query({ url: "https://music.youtube.com/*" }, (tabs) => {
-        const t = tabs.find((x) => x.active) || tabs[0];
-        if (!t?.id) {
-          send({ type: "ack", requestId: m.requestId, ok: false, error: "youtube_music_tab_not_found" });
-          return;
-        }
-        chrome.tabs.sendMessage(t.id, m).then(send).catch(() => send({ type: "ack", requestId: m.requestId, ok: false, error: "reload_youtube_music" }));
-      });
+      if (m.type === "command") forwardCommand(m);
     };
     sock.onclose = () => {
       reconnect = setTimeout(connect, 2e3);

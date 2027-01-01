@@ -21,11 +21,14 @@ Server dùng HTTP và WebSocket không mã hóa trên LAN. Chỉ chạy trên m�
 
 ## Trạng thái và giới hạn hiện tại
 
-- Đã triển khai ghép nối PIN có hạn, token phiên ngẫu nhiên, giới hạn thử PIN, xác thực lệnh và kiểm tra Host/Origin.
-- Extension dùng quyền alarms để tự thử kết nối lại và host YouTube Music cùng loopback. Không đọc cookie hoặc thông tin đăng nhập.
-- Điều khiển play/pause, previous/next, seek, volume và mute qua media element hoặc nút giao diện.
-- Có tìm kiếm qua trang kết quả YouTube Music trên PC và chọn bài để phát. Tìm kiếm chuyển trang YTM trên PC. Chức năng này cần xác nhận trên phiên YTM thực tế sau khi reload extension. Queue, shuffle, repeat và like chưa được triển khai.
-- Chưa xác minh selector trên phiên YouTube Music thực tế hoặc kiểm thử trên điện thoại thật. YTM có thể thay đổi DOM, nên cần kiểm tra sau khi extension được nạp.
+- Đã triển khai ghép nối PIN có hạn, token phiên ngẫu nhiên, giới hạn thử PIN, xác thực lệnh và kiểm tra Host/Origin. Dashboard chỉ hiển thị QR ghép nối trực tiếp, không hiện PIN dự phòng; điện thoại chỉ cần nhập PIN khi không quét được QR.
+- Extension dùng quyền alarms để tự thử kết nối lại và host YouTube Music cùng loopback. Không đọc cookie hoặc thông tin đăng nhập. Server tự xóa trạng thái bài hát cũ khi extension hoặc tab YouTube Music mất kết nối để điện thoại không hiển thị bài cũ như đang phát.
+- Điều khiển play/pause, previous/next, seek, volume và mute qua media element, thanh âm lượng thật của thanh trình phát YouTube Music và nút giao diện. Âm lượng được điều khiển bằng chính slider của YouTube Music nên giữ nguyên khi đổi bài.
+- Tìm kiếm mở trang kết quả thật của YouTube Music trên PC, đọc tên bài, nghệ sĩ, artwork và phát đúng bài khi chọn. Pause/seek/volume có acknowledgement, timeout và thông báo lỗi riêng; thanh kéo được debounce trước khi gửi lệnh.
+- Artwork lấy từ thanh trình phát được nâng lên bản 544×544 khi URL hỗ trợ tham số kích thước; ảnh nhỏ hơn 180px được hiển thị thu nhỏ để không bị nhòe. Nền lấy từ artwork hiện tại, có gradient dự phòng và chuyển mượt khi đổi bài.
+- Giao diện dùng logo MH ở header, dark mode, responsive iPhone/Android với safe area, tôn trọng prefers-reduced-motion. Một badge trạng thái phân biệt mất kết nối máy tính, chưa thấy extension, chưa mở YouTube Music và trình phát sẵn sàng.
+- Queue, shuffle, repeat, like và playlist chưa được triển khai. Chức năng tìm kiếm cần xác nhận trên phiên YTM thực tế sau khi reload extension.
+- Chưa kiểm thử trên điện thoại thật. YTM có thể thay đổi DOM, nên cần kiểm tra sau khi extension được nạp lại.
 - Automated tests hiện bao phủ allowlist lệnh và validation cơ bản. Không có test tích hợp browser/YouTube Music.
 
 ## Khắc phục nhanh

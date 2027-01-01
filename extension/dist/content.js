@@ -1,82 +1,226 @@
 (() => {
   // extension/src/content.ts
-  function adapter() {
-    const media = Array.from(document.querySelectorAll("video,audio")).find((x) => x instanceof HTMLMediaElement && !x.paused) || document.querySelector("video,audio");
-    const el = media instanceof HTMLMediaElement ? media : null;
-    const text = (selectors) => {
-      for (const s of selectors) {
-        const x = document.querySelector(s);
-        const v = x?.getAttribute("title") || x?.textContent?.trim();
-        if (v) return v;
-      }
-      return "";
-    };
-    const button = (re) => Array.from(document.querySelectorAll("button,[role=button]")).find((x) => re.test((x.getAttribute("aria-label") || "") + " " + (x.getAttribute("title") || "")));
-    return { el, read() {
-      const title = text(["ytmusic-player-bar .title[title]", "ytmusic-player-bar .content-info-wrapper .title", "ytmusic-player-bar .title", "ytmusic-player-bar [title]", "[slot=player-bar] .title"]);
-      const artist = text(["ytmusic-player-bar .byline", "ytmusic-player-bar .subtitle", "[slot=player-bar] .byline"]);
-      const img = document.querySelector("ytmusic-player-bar img");
-      const slider = document.querySelector("#volume-slider");
-      const volume = el?.volume ?? Number(slider?.value) / 100;
-      return { playerConnected: !!el, track: title ? { title, artist, album: "", artwork: img?.src || "" } : null, playing: !!el && !el.paused, currentTime: el?.currentTime || 0, duration: el?.duration || 0, volume: Number.isFinite(volume) ? volume : 1, muted: !!el?.muted };
-    }, cmd(c, v) {
-      const b = (r) => button(r);
-      switch (c) {
-        case "play":
-        case "toggle":
-          if (el?.paused) el.play().catch(() => {
-          });
-          else if (c === "toggle") el?.pause();
-          break;
-        case "pause":
-          el?.pause();
-          break;
-        case "next":
-          b(/next/i)?.click();
-          break;
-        case "previous":
-          b(/previous|prev/i)?.click();
-          break;
-        case "seek":
-          if (el && Number.isFinite(v)) el.currentTime = Math.max(0, Math.min(el.duration || 0, Number(v)));
-          break;
-        case "volume": {
-          if (el && Number.isFinite(v)) el.volume = Math.max(0, Math.min(100, Number(v))) / 100;
-          const x = document.querySelector("#volume-slider");
-          if (x) {
-            x.value = String(Math.max(0, Math.min(100, Number(v))));
-            x.dispatchEvent(new Event("input", { bubbles: true }));
-            x.dispatchEvent(new Event("change", { bubbles: true }));
-          }
-          break;
-        }
-        case "mute":
-          if (el) el.muted = !el.muted;
-          else b(/mute|unmute/i)?.click();
-          break;
-        default:
-          return false;
-      }
-      return true;
-    } };
+  var playerBar = () => document.querySelector("ytmusic-player-bar");
+  function media() {
+    const all = Array.from(document.querySelectorAll("video,audio")).filter((x) => x instanceof HTMLMediaElement);
+    return all.find((x) => !x.paused) || all[0] || null;
   }
-  var last = "";
+  function visibleButtons(rx) {
+    const root = playerBar() || document;
+    return Array.from(root.querySelectorAll("button,[role=button]")).filter((el) => {
+      const label = (el.getAttribute("aria-label") || el.getAttribute("title") || "").trim();
+      return rx.test(label) && el.offsetParent !== null;
+    });
+  }
+  function clickButton(rx) {
+    const btn = visibleButtons(rx)[0];
+    if (!btn) return false;
+    btn.click();
+    return true;
+  }
+  function hiResArtwork(src) {
+    if (!src) return "";
+    try {
+      const url = new URL(src);
+      if (/(^|\.)googleusercontent\.com$/.test(url.hostname)) {
+        url.pathname = url.pathname.replace(/=w\d+-h\d+(-[a-z0-9-]+)?$/i, "=w544-h544-l90-rj");
+        return url.href;
+      }
+      if (url.hostname === "i.ytimg.com") {
+        url.pathname = url.pathname.replace(/\/(hq|mq|sd|maxres)?default\.(jpg|jpeg|webp)$/i, "/hqdefault.$2");
+        return url.href;
+      }
+    } catch {
+    }
+    return src;
+  }
+  function splitByline(text) {
+    const parts = text.split(/\s+•\s+/).map((s) => s.trim()).filter(Boolean);
+    return { artist: parts[0] || "", album: parts[1] || "" };
+  }
+  function readTrack() {
+    const bar = playerBar();
+    if (!bar) return null;
+    const titleEl = bar.querySelector(".title[title], .title");
+    const title = (titleEl?.getAttribute("title") || titleEl?.textContent || "").trim();
+    if (!title) return null;
+    const byline = (bar.querySelector(".byline")?.textContent || "").trim();
+    const { artist, album } = splitByline(byline);
+    const img = bar.querySelector("img");
+    return { title, artist, album, artwork: hiResArtwork(img?.src || "") };
+  }
+  function volumeSlider() {
+    return document.querySelector("#volume-slider");
+  }
+  function sliderValue() {
+    const s = volumeSlider();
+    if (!s) return null;
+    const v = Number(s.value);
+    return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : null;
+  }
+  function readState() {
+    const el = media();
+    const slider = sliderValue();
+    const track = readTrack();
+    const volume = slider !== null ? slider / 100 : el ? el.volume : 1;
+    return {
+      playerConnected: !!el || !!track,
+      track,
+      playing: !!el && !el.paused && !el.ended,
+      currentTime: el && Number.isFinite(el.currentTime) ? el.currentTime : 0,
+      duration: el && Number.isFinite(el.duration) ? el.duration : 0,
+      volume: Number.isFinite(volume) ? volume : 1,
+      muted: el ? el.muted : false
+    };
+  }
+  function setVolume(value) {
+    const target = Math.max(0, Math.min(100, Math.round(value)));
+    const slider = volumeSlider();
+    if (slider) {
+      slider.focus?.();
+      const key = (key2, code, keyCode) => slider.dispatchEvent(new KeyboardEvent("keydown", { key: key2, code, keyCode, which: keyCode, bubbles: true, cancelable: true }));
+      key("Home", "Home", 36);
+      for (let i = 0; i < target; i++) key("ArrowRight", "ArrowRight", 39);
+      const now = sliderValue();
+      if (now !== null && Math.abs(now - target) <= 1) return true;
+    }
+    const el = media();
+    if (el) {
+      el.volume = target / 100;
+      return true;
+    }
+    return false;
+  }
+  function runCommand(command, value) {
+    const el = media();
+    switch (command) {
+      case "play":
+        if (el) {
+          el.play().catch(() => clickButton(/^Play$/i));
+        } else if (!clickButton(/^Play$/i)) return { ok: false, error: "player_not_ready" };
+        return { ok: true };
+      case "pause":
+        if (el) el.pause();
+        else if (!clickButton(/^Pause$/i)) return { ok: false, error: "player_not_ready" };
+        return { ok: true };
+      case "toggle":
+        if (el) {
+          if (el.paused) el.play().catch(() => {
+          });
+          else el.pause();
+        } else if (!clickButton(/^(Play|Pause)$/i)) return { ok: false, error: "player_not_ready" };
+        return { ok: true };
+      case "next":
+        return clickButton(/^Next$/i) ? { ok: true } : { ok: false, error: "next_button_not_found" };
+      case "previous":
+        return clickButton(/^Previous$/i) ? { ok: true } : { ok: false, error: "previous_button_not_found" };
+      case "seek": {
+        if (!el || !Number.isFinite(Number(value))) return { ok: false, error: "player_not_ready" };
+        const max = Number.isFinite(el.duration) ? el.duration : 0;
+        el.currentTime = Math.max(0, Math.min(max, Number(value)));
+        return { ok: true };
+      }
+      case "volume": {
+        if (!Number.isFinite(Number(value))) return { ok: false, error: "invalid_value" };
+        return setVolume(Number(value)) ? { ok: true } : { ok: false, error: "volume_control_not_found" };
+      }
+      case "mute": {
+        if (!el) return { ok: false, error: "player_not_ready" };
+        const label = el.muted ? /^(Unmute|Mute)$/i : /^(Mute|Unmute)$/i;
+        const buttons = visibleButtons(label);
+        const target = buttons.find((b) => /unmute/i.test(b.getAttribute("aria-label") || "") === el.muted) || buttons[0];
+        if (target) target.click();
+        else el.muted = !el.muted;
+        return { ok: true };
+      }
+      default:
+        return { ok: false, error: "unsupported_command" };
+    }
+  }
+  var lastKey = "";
   var lastSent = 0;
   function publish(force = false) {
-    const a = adapter();
-    const state = a.read();
-    const key = JSON.stringify(state);
-    if (force || key !== last || Date.now() - lastSent > 4e3) {
-      last = key;
+    const state = readState();
+    const key = JSON.stringify({ ...state, currentTime: Math.floor(state.currentTime) });
+    if (force || key !== lastKey || Date.now() - lastSent > 4e3) {
+      lastKey = key;
       lastSent = Date.now();
       chrome.runtime.sendMessage({ type: "state", state }).catch(() => {
       });
     }
   }
   setInterval(() => publish(), 700);
-  document.addEventListener("click", () => setTimeout(publish, 150));
+  document.addEventListener("click", () => setTimeout(() => publish(true), 150));
   document.addEventListener("timeupdate", () => publish(), true);
-  chrome.runtime.onMessage.addListener((m, _s, reply) => {
+  document.addEventListener("play", () => publish(true), true);
+  document.addEventListener("pause", () => publish(true), true);
+  document.addEventListener("loadedmetadata", () => publish(true), true);
+  function startSearch(query, requestId) {
+    sessionStorage.setItem("myhug-search", JSON.stringify({ requestId, query, at: Date.now() }));
+    location.assign("/search?q=" + encodeURIComponent(query));
+  }
+  function cleanArtist(secondary) {
+    let s = secondary.replace(/\s+/g, " ").trim();
+    s = s.replace(/^(Song|Video|Single|Album|EP|Playlist|Artist|Profile|Podcast|Episode|Live)\s*•\s*/i, "");
+    const parts = s.split(/\s+•\s+/);
+    let first = parts[0] || "";
+    first = first.replace(/\s*\d[\d.,]*\s*[KMB]?\s*(plays|views)$/i, "").trim();
+    if (/^\d[\d.,]*\s*[KMB]?\s*(plays|views)$/i.test(first) && parts[1]) first = parts[1].replace(/\s*\d[\d.,]*\s*[KMB]?\s*(plays|views)$/i, "").trim();
+    return first;
+  }
+  function collectResults() {
+    const rows = Array.from(document.querySelectorAll("ytmusic-search-page ytmusic-responsive-list-item-renderer"));
+    const seen = /* @__PURE__ */ new Set();
+    const results = [];
+    for (const row of rows) {
+      const link = row.querySelector('a[href*="watch?v="]');
+      if (!link) continue;
+      let url;
+      try {
+        url = new URL(link.getAttribute("href") || link.href, location.origin);
+      } catch {
+        continue;
+      }
+      const id = url.searchParams.get("v") || "";
+      if (url.origin !== "https://music.youtube.com" || url.pathname !== "/watch" || !/^[a-zA-Z0-9_-]{11}$/.test(id)) continue;
+      const canonical = "https://music.youtube.com/watch?v=" + id;
+      if (seen.has(canonical)) continue;
+      const title = row.querySelector(".title")?.textContent?.trim() || link.textContent?.trim() || "";
+      if (!title) continue;
+      const secondary = row.querySelector(".secondary-flex-columns")?.textContent || "";
+      const img = row.querySelector("img");
+      const artwork = img && /^https?:/.test(img.src) && !img.src.startsWith("data:") ? img.src : "";
+      seen.add(canonical);
+      results.push({ title, artist: cleanArtist(secondary), album: "", artwork, url: canonical });
+    }
+    return results.slice(0, 30);
+  }
+  var pendingSearch = sessionStorage.getItem("myhug-search");
+  if (pendingSearch) {
+    sessionStorage.removeItem("myhug-search");
+    try {
+      const task = JSON.parse(pendingSearch);
+      if (Date.now() - task.at < 3e4) {
+        let attempts = 0;
+        const timer = setInterval(() => {
+          const results = collectResults();
+          if (results.length || ++attempts >= 40) {
+            clearInterval(timer);
+            chrome.runtime.sendMessage({
+              type: "ack",
+              requestId: task.requestId,
+              ok: results.length > 0,
+              results,
+              error: results.length ? void 0 : "Kh\xF4ng t\xECm th\u1EA5y b\xE0i h\xE1t ho\u1EB7c giao di\u1EC7n YouTube Music ch\u01B0a t\u1EA3i xong"
+            }).catch(() => {
+            });
+          }
+        }, 500);
+      }
+    } catch {
+    }
+  }
+  chrome.runtime.onMessage.addListener((m, _sender, reply) => {
     if (m?.type === "snapshot") {
       publish(true);
       reply({ ok: true });
@@ -86,57 +230,32 @@
       const query = String(m.value || "").trim();
       if (!query || query.length > 200) {
         reply({ type: "ack", requestId: m.requestId, ok: false, error: "invalid_query" });
-        return;
+        return true;
       }
-      sessionStorage.setItem("myhug-search", JSON.stringify({ requestId: m.requestId, query, at: Date.now() }));
-      location.assign("/search?q=" + encodeURIComponent(query));
-      return true;
+      startSearch(query, m.requestId);
+      return false;
     }
     if (m?.type === "command" && m.command === "playResult") {
       try {
         const url = new URL(m.value);
-        if (url.origin !== location.origin || url.pathname !== "/watch" || !url.searchParams.get("v")) throw Error("invalid_track");
+        if (url.origin !== location.origin || url.pathname !== "/watch" || !/^[a-zA-Z0-9_-]{11}$/.test(url.searchParams.get("v") || "")) throw new Error("invalid_track");
         reply({ type: "ack", requestId: m.requestId, ok: true });
-        location.assign(url.href);
+        location.assign("https://music.youtube.com/watch?v=" + url.searchParams.get("v"));
       } catch {
         reply({ type: "ack", requestId: m.requestId, ok: false, error: "invalid_track" });
       }
       return true;
     }
     if (m?.type === "command") {
-      let ok = false, error;
+      let result;
       try {
-        ok = adapter().cmd(m.command, m.value);
+        result = runCommand(m.command, m.value);
       } catch (e) {
-        error = String(e);
+        result = { ok: false, error: "command_failed" };
       }
-      reply({ type: "ack", requestId: m.requestId, ok, error });
-      publish();
+      reply({ type: "ack", requestId: m.requestId, ...result });
+      setTimeout(() => publish(true), 120);
       return true;
     }
   });
-  var pendingSearch = sessionStorage.getItem("myhug-search");
-  if (pendingSearch) {
-    sessionStorage.removeItem("myhug-search");
-    try {
-      const task = JSON.parse(pendingSearch);
-      if (Date.now() - task.at < 2e4) {
-        let attempts = 0;
-        const timer = setInterval(() => {
-          const rows = Array.from(document.querySelectorAll("ytmusic-search-page ytmusic-responsive-list-item-renderer"));
-          const results = rows.map((row) => {
-            const link = row.querySelector('a[href*="watch?v="]');
-            const title = row.querySelector(".title")?.textContent?.trim() || link?.textContent?.trim();
-            return link && title ? { title, artist: row.querySelector(".secondary-flex-columns")?.textContent?.trim() || "", url: link.href, artwork: row.querySelector("img")?.src || "" } : null;
-          }).filter(Boolean);
-          if (results.length || ++attempts >= 20) {
-            clearInterval(timer);
-            chrome.runtime.sendMessage({ type: "ack", requestId: task.requestId, ok: results.length > 0, results: results.slice(0, 30), error: results.length ? void 0 : "Kh\xF4ng t\xECm th\u1EA5y b\xE0i h\xE1t ho\u1EB7c giao di\u1EC7n YouTube Music ch\u01B0a t\u1EA3i xong" }).catch(() => {
-            });
-          }
-        }, 500);
-      }
-    } catch {
-    }
-  }
 })();

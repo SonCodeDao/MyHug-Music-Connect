@@ -28,6 +28,13 @@ let tries = new Map();
 let state = { extensionConnected: false, playerConnected: false, track: null, playing: false, currentTime: 0, duration: 0, volume: 1, muted: false, updatedAt: Date.now() };
 const paired = new Map(); // token -> device label
 const id = (n = 32) => crypto.randomBytes(n).toString('hex');
+const staleState = () => { if (!ext || ext.readyState !== WebSocket.OPEN || Date.now() - state.updatedAt < 15000)
+    return false; if (!state.playerConnected && !state.track && !state.playing)
+    return false; state = { ...state, playerConnected: false, track: null, playing: false, currentTime: 0, duration: 0, updatedAt: Date.now() }; for (const c of sockets)
+    if (c !== ext && c.readyState === WebSocket.OPEN)
+        c.send(JSON.stringify({ type: 'state', state, computer: os.hostname() })); return true; };
+setInterval(staleState, 5000).unref();
+const COMMAND_TIMEOUT = (command) => command === 'search' ? 30000 : 15000;
 const isLoopback = (ip = '') => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip);
 const ips = () => Object.values(os.networkInterfaces()).flat().filter(x => x && x.family === 'IPv4' && !x.internal).map(x => x.address);
 const hostOk = (req) => { const host = String(req.headers.host || '').split(':')[0].replace(/^\[|\]$/g, ''); return ['localhost', '127.0.0.1', ...ips()].includes(host); };
@@ -44,7 +51,7 @@ app.use((req, res, next) => { if (!hostOk(req))
 } next(); });
 const auth = (req, res, next) => { const token = String(req.headers.authorization || '').replace(/^Bearer /, ''); if (!paired.has(token))
     return res.status(401).json({ error: 'pairing_required' }); req.device = paired.get(token); next(); };
-app.get('/api/status', (_req, res) => res.json({ ...state, extensionConnected: !!ext && ext.readyState === WebSocket.OPEN, connectedDevices: paired.size, computer: os.hostname() }));
+app.get('/api/status', (_req, res) => { staleState(); res.json({ ...state, extensionConnected: !!ext && ext.readyState === WebSocket.OPEN, connectedDevices: paired.size, computer: os.hostname() }); });
 app.get('/api/pair-info', (req, res) => { if (!isLoopback(req.socket.remoteAddress))
     return res.status(403).end(); if (!pin || Date.now() > pinExpires) {
     pin = id(3).slice(0, 6).toUpperCase();
@@ -149,7 +156,7 @@ wss.on('connection', (ws, req) => { const loop = isLoopback(req.socket.remoteAdd
         if (old)
             clearTimeout(old.timer);
         const timer = setTimeout(() => { pending.delete(requestId); if (ws.readyState === WebSocket.OPEN)
-            ws.send(JSON.stringify({ type: 'error', error: 'command_timeout', requestId })); }, 15000);
+            ws.send(JSON.stringify({ type: 'error', error: 'command_timeout', requestId })); }, COMMAND_TIMEOUT(m.command));
         pending.set(requestId, { phone: ws, timer });
         ext.send(JSON.stringify({ type: 'command', command: m.command, value: m.value, requestId }));
     }
@@ -168,7 +175,7 @@ catch {
         pending.delete(rid);
     }
     ext = null;
-    state.extensionConnected = false;
+    state = { ...state, extensionConnected: false, playerConnected: false, track: null, playing: false, currentTime: 0, duration: 0, updatedAt: Date.now() };
     for (const client of sockets)
         if (client !== ws && client.readyState === WebSocket.OPEN)
             client.send(JSON.stringify({ type: 'state', state, computer: os.hostname() }));
