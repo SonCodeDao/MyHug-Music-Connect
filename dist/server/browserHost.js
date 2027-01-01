@@ -496,15 +496,20 @@ async function connectBridge() {
     }
     catch {
         return;
-    } if (msg.type !== 'command')
+    } if (msg.type !== 'command' || stopping)
         return; try {
         const result = await command(msg.command, msg.value);
-        send({ type: 'ack', requestId: msg.requestId, ...result });
+        if (!stopping)
+            send({ type: 'ack', requestId: msg.requestId, ...result });
     }
     catch (error) {
-        send({ type: 'ack', requestId: msg.requestId, ok: false, error: 'command_failed' });
-        console.error('[MyHug] YTM command failed', error);
+        if (!stopping) {
+            send({ type: 'ack', requestId: msg.requestId, ok: false, error: 'command_failed' });
+            console.error('[MyHug] YTM command failed', error);
+        }
     } });
+    socket.on('error', error => { if (!stopping)
+        console.error('[MyHug] Desktop bridge disconnected', error.message); });
     socket.on('close', () => { clearInterval(publishing); if (!stopping)
         retry = setTimeout(connectBridge, 2000); });
 }

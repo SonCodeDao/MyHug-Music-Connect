@@ -319,7 +319,8 @@ async function connectBridge() {
       try { send({ type: 'state', state: await stateSnapshot() }); } finally { snapshotBusy = false; }
     }, 500);
   });
-  socket.on('message', async data => { let msg: any; try { msg = JSON.parse(data.toString()); } catch { return; } if (msg.type !== 'command') return; try { const result = await command(msg.command, msg.value); send({ type: 'ack', requestId: msg.requestId, ...result }); } catch (error) { send({ type: 'ack', requestId: msg.requestId, ok: false, error: 'command_failed' }); console.error('[MyHug] YTM command failed', error); } });
+  socket.on('message', async data => { let msg: any; try { msg = JSON.parse(data.toString()); } catch { return; } if (msg.type !== 'command' || stopping) return; try { const result = await command(msg.command, msg.value); if (!stopping) send({ type: 'ack', requestId: msg.requestId, ...result }); } catch (error) { if (!stopping) { send({ type: 'ack', requestId: msg.requestId, ok: false, error: 'command_failed' }); console.error('[MyHug] YTM command failed', error); } } });
+  socket.on('error', error => { if (!stopping) console.error('[MyHug] Desktop bridge disconnected', error.message); });
   socket.on('close', () => { clearInterval(publishing); if (!stopping) retry = setTimeout(connectBridge, 2000); });
 }
 async function bootSafe() { try { await boot(); } catch (error) { console.error('[MyHug] Desktop YTM host failed', error); retry = setTimeout(bootSafe, 5000); } }
